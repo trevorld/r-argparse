@@ -594,8 +594,27 @@ convert_argument <- function(argument, as_list = FALSE) {
 }
 
 convert_character <- function(s) {
-	bool <- substr(s, nchar(s), nchar(s)) == '"'
-	ifelse(bool, paste0("r'''", s, "'''"), paste0('r"""', s, '"""'))
+	vapply(
+		s,
+		function(x) {
+			if (is.na(x)) {
+				return(NA_character_)
+			}
+			has_odd_trailing_bs <- grepl("(^|[^\\\\])(\\\\\\\\)*\\\\$", x)
+			has_cr <- grepl("\r", x, fixed = TRUE)
+			if (!has_odd_trailing_bs && !has_cr) {
+				if (!grepl('"""', x, fixed = TRUE) && !grepl('"$', x)) {
+					return(paste0('r"""', x, '"""'))
+				}
+				if (!grepl("'''", x, fixed = TRUE) && !grepl("'$", x)) {
+					return(paste0("r'''", x, "'''"))
+				}
+			}
+			as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
+		},
+		character(1L),
+		USE.NAMES = FALSE
+	)
 }
 
 get_python_type <- function(type, proposed_arguments) {
@@ -663,7 +682,7 @@ convert_..._to_arguments <- function(mode, ...) {
 		if (is.na(prog)) {
 			prog <- "PROGRAM"
 		}
-		proposed_arguments <- c(sprintf("prog='%s'", prog), proposed_arguments)
+		proposed_arguments <- c(sprintf("prog=%s", convert_character(prog)), proposed_arguments)
 	}
 	paste(proposed_arguments, collapse = ", ")
 }
@@ -690,9 +709,6 @@ get_Rscript_filename <- function() {
 	prog <- sub("--file=", "", grep("^--file=", args, value = TRUE)[1L])
 	if (is.na(prog)) {
 		prog <- littler_script_path()
-	}
-	if (!is.na(prog) && .Platform$OS.type == "windows") {
-		prog <- gsub("\\\\", "\\\\\\\\", prog)
 	}
 	prog
 }
