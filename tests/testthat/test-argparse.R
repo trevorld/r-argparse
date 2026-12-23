@@ -69,7 +69,7 @@ test_that("`convert_..._to_arguments()` works as expected", {
 	expect_match(c.2a(argument_default = FALSE), "argument_default=False")
 	expect_match(c.2a(argument_default = 30), "argument_default=30")
 	expect_match(c.2a(argument_default = "foobar"), 'argument_default=r"""foobar"""')
-	expect_match(c.2a(foo = "bar"), "^prog='PROGRAM'|^prog='test-argparse.R'")
+	expect_match(c.2a(foo = "bar"), '^prog=r"""PROGRAM"""|^prog=r"""test-argparse.R"""')
 	expect_match(
 		c.2a(formatter_class = "argparse.ArgumentDefaultsHelpFormatter"),
 		"formatter_class=argparse.ArgumentDefaultsHelpFormatter"
@@ -514,4 +514,37 @@ test_that("get_Rscript_filename() returns LITTLER_SCRIPT_PATH when set", {
 		littler_script_path = function() "script.r"
 	)
 	expect_equal(get_Rscript_filename(), "script.r")
+})
+
+test_that("get_Rscript_filename() preserves backslashes without doubling", {
+	local_mocked_bindings(
+		command_args = function() c("Rscript", "--file=dir\\script.R")
+	)
+	expect_equal(get_Rscript_filename(), "dir\\script.R")
+})
+
+test_that("default `prog` escapes apostrophes, quotes, and backslashes", {
+	skip_if_not(detects_python())
+	filenames <- c(
+		"it's.R",
+		"dir\\script.R",
+		"dir\\t.R",
+		"dir\\it's.R",
+		"dir\\",
+		"dir\\\\\\",
+		'a"""b.R',
+		"a'''b\"",
+		'a"""b\'',
+		'it\'s "a" test.R',
+		'script"'
+	)
+	for (filename in filenames) {
+		local_mocked_bindings(
+			command_args = function() c("Rscript", paste0("--file=", filename))
+		)
+		parser <- ArgumentParser()
+		parser$add_argument("--foo", default = "bar")
+		expect_equal(parser$parse_args(character()), list(foo = "bar"))
+		expect_true(grepl(paste0("usage: ", filename), parser$format_usage(), fixed = TRUE))
+	}
 })
